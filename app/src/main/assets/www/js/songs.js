@@ -68,9 +68,9 @@ export const EXERCISES = [
 ];
 
 // Still in copyright, so the app holds only the titles and a link to a
-// trumpet lesson on YouTube. The player's phone makes its own copy of the notes.
+// trumpet lesson on YouTube. The player records the music themselves.
 export const GOALS = [
-  { slot: 'goal-loved', title: 'You Have Been Loved', artist: 'George Michael', video: 'HgDpw4YlN4Y' },
-  { slot: 'goal-cantaloupe', title: 'Cantaloupe Island', artist: 'Herbie Hancock', video: 'Mfq9AsirsJE' },
-  { slot: 'goal-take-five', title: 'Take Five', artist: 'Dave Brubeck', video: 'M2FMfEiZOM4', beats: 5 },
+  { slot: 'goal-loved', title: 'You Have Been Loved', video: 'HgDpw4YlN4Y' },
+  { slot: 'goal-cantaloupe', title: 'Cantaloupe Island', video: 'Mfq9AsirsJE' },
+  { slot: 'goal-take-five', title: 'Take Five', video: 'M2FMfEiZOM4', beats: 5 },
 ];

@@ -3,8 +3,9 @@ import { parseMidi, toMelody, guessMelody } from './midi.js';
 import { notesByFingering, noteName, fingering, fingeringLabel, airLevel, fitShift, WRITTEN_OFFSET } from './theory.js';
 import { barIndexAt } from './timing.js';
 import { allSongs, saveSong, deleteSong } from './store.js';
-import { Listener } from './listen.js';
-import { toNotes } from './pitch.js';
+import { Recorder } from './recorder.js';
+import { transcribe } from './transcribe.js';
+import { loudness } from './pitch.js';
 import { videoId, embedUrl, searchUrl } from './youtube.js';
 import { Player } from './player.js';
 import { drawLane, COLOURS } from './lane.js';
@@ -45,20 +46,20 @@ const pickFile = (slot) => {
 };
 
 function renderLibrary() {
-  $('goals').replaceChildren(...GOALS.map(({ slot, title, video, beats, artist }) => {
+  $('goals').replaceChildren(...GOALS.map(({ slot, title, video, beats }) => {
     const make = () => openCapture({ id: slot, title, video, beats });
+    const record = () => openRecording({ id: slot, title });
     const own = imported.find((s) => s.id === slot);
     if (own) return item(title, 'Ready to practise', () => openSong(own),
-      own.video && { label: 'Edit', action: make });
-    return item(title, 'Tap to find it',
-      () => findSong({ id: slot, title }, `${title} ${artist}`), { label: 'YouTube', action: make });
+      own.video ? { label: 'Edit', action: make } : { label: 'Redo', action: record });
+    return item(title, 'Tap to record it', record, { label: 'YouTube', action: make });
   }));
   $('starters').replaceChildren(...STARTERS.map((s) => item(s.title, s.hint, () => openSong(s))));
   $('exercises').replaceChildren(...EXERCISES.map((s) => item(s.title, s.hint, () => openSong(s))));
   $('imported').replaceChildren(...imported
     .filter((s) => !GOALS.some((g) => g.slot === s.id))
-    .map((s) => item(s.title, s.video ? 'Made from YouTube' : 'MIDI file', () => openSong(s),
-      s.video && { label: 'Edit', action: () => openCapture(s) })));
+    .map((s) => item(s.title, s.video ? 'Made from YouTube' : s.heard ? 'Recorded' : 'MIDI file', () => openSong(s),
+      s.video ? { label: 'Edit', action: () => openCapture(s) } : s.heard && { label: 'Redo', action: () => openRecording(s) })));
 }
 
 function notify(text) {
@@ -72,16 +73,6 @@ $('file').addEventListener('change', async () => {
   const file = $('file').files[0];
   if (file) addMidi(await file.arrayBuffer(), file.name.replace(/\.midi?$/i, ''));
 });
-
-/** The Android shell opens a web search at this address and calls songFound() with the result. */
-function findSong(slot, words) {
-  pendingSlot = slot;
-  location.href = `/find?song=${encodeURIComponent(words)}`;
-}
-window.songFound = async () => {
-  const file = await fetch('/found.mid', { cache: 'no-store' });
-  addMidi(await file.arrayBuffer(), pendingSlot.title);
-};
 
 async function addMidi(data, title) {
   try {
@@ -110,10 +101,8 @@ let target = null; // { id, title, video, beats } being made
 let tapped = null; // the song being copied note by note, saved after every tap
 let beats = 1; // length of the next tapped note
 let replaceArmed = false;
-let listening = false;
-const listener = new Listener(({ pitch }) => {
-  $('hearing').textContent = pitch === null ? 'Listening…' : `Hearing ${noteName(Math.round(pitch) + WRITTEN_OFFSET)}`;
-});
+let busy = false; // working out notes
+let recordingOn = null; // the screen now recording: a key of SCREENS
 
 /** A new frame each time: changing an existing one's address would add a step to Back. */
 function showVideo(id) {
@@ -152,7 +141,7 @@ function mayReplace(where) {
 
 const newSong = (fields) => ({
   id: target.id,
-  title: $('songName').value.trim() || 'Untitled song',
+  title: $(SCREENS[$('recording').hidden ? 'capture' : 'recording'].name).value.trim() || 'Untitled song',
   video: target.video,
   part: 0,
   ...fields,
@@ -225,11 +214,103 @@ $('done').addEventListener('click', async () => {
   openSong(tapped);
 });
 
-function stopListening() {
-  listening = false;
-  $('listen').textContent = 'Listen';
-  return listener.stop();
+// The record screen and the YouTube screen share one recorder.
+const SCREENS = {
+  recording: { button: 'recordButton', status: 'recordStatus', name: 'recordName', idle: 'Record' },
+  capture: { button: 'listen', status: 'hearing', name: 'songName', idle: 'Listen' },
+};
+const LONGEST = 180; // seconds
+
+const recorder = new Recorder((block, seconds) => {
+  const { status } = SCREENS[recordingOn] ?? {};
+  if (!status) return;
+  const time = `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+  const level = Math.min(1, Math.sqrt(loudness(block)) * 2);
+  $(status).textContent = level < 0.06 && seconds > 2 ? `${time}  Very quiet. Move closer.` : time;
+  $('level').firstElementChild.style.width = `${level * 100}%`;
+  if (seconds >= LONGEST) finishRecording();
+});
+
+function openRecording({ id, title }) {
+  target = { id: id ?? `recording-${Date.now()}`, title };
+  replaceArmed = false;
+  notify('');
+  $('recordName').value = title;
+  $('recordStatus').textContent = '';
+  $('library').hidden = true;
+  $('recording').hidden = false;
+  scrollTo(0, 0);
+  history.pushState({}, '');
 }
+
+function stopRecorder() {
+  const { button, idle } = SCREENS[recordingOn];
+  recordingOn = null;
+  $(button).textContent = idle;
+  $('level').firstElementChild.style.width = 0;
+  return recorder.stop();
+}
+
+async function toggleRecording(screen) {
+  if (busy) return;
+  if (recordingOn) { finishRecording(); return; }
+  const { button, status } = SCREENS[screen];
+  if (!mayReplace(status)) return;
+  busy = true;
+  try {
+    await recorder.start();
+    recordingOn = screen;
+    $(button).textContent = 'Stop';
+    $(status).textContent = '0:00';
+  } catch {
+    $(status).textContent = 'The app needs the microphone. Allow it in the phone\'s settings for Trumpet.';
+  }
+  busy = false;
+  if ($(screen).hidden && recordingOn) stopRecorder(); // left while permission was being asked
+}
+
+async function finishRecording() {
+  const screen = recordingOn;
+  const { button, status } = SCREENS[screen];
+  const wanted = target;
+  const sound = stopRecorder();
+  busy = true;
+  $(button).disabled = true;
+  try {
+    $(status).textContent = 'Working out the notes…';
+    const parts = await transcribe(sound, (done) => {
+      $(status).textContent = `Working out the notes… ${Math.round(done * 100)}%`;
+    });
+    if ($(screen).hidden || target !== wanted) return; // the person moved on
+    if (!parts.length) {
+      $(status).textContent = 'No clear tune heard. Move closer or turn the music up, then try again.';
+      return;
+    }
+    const made = newSong({
+      heard: true,
+      parts,
+      // A beat is one second here: the recording's own timing is kept rather than guessing its tempo.
+      tempos: [{ beat: 0, bpm: 60 }],
+      meters: [{ beat: 0, num: 4, den: 4 }],
+      shift: fitPart(parts[0]),
+      speed: 70,
+    });
+    await saveSong(made);
+    imported = await allSongs();
+    openSong(made);
+  } catch (e) {
+    console.error(e);
+    $(status).textContent = 'The notes could not be worked out on this phone. Try a shorter recording.';
+  } finally {
+    busy = false;
+    $(button).disabled = false;
+  }
+}
+
+$('record').addEventListener('click', () => openRecording({ title: '' }));
+$('recordBack').addEventListener('click', () => history.back());
+$('recordButton').addEventListener('click', () => toggleRecording('recording'));
+$('listen').addEventListener('click', () => toggleRecording('capture'));
 
 $('find').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -239,55 +320,13 @@ $('find').addEventListener('submit', (e) => {
   if (video) {
     openCapture({ title: '', video });
   } else {
-    findSong({ title: text }, text);
+    localStorage.setItem('lastSearch', text); // names the video shared back from YouTube
+    location.href = searchUrl(text);
   }
-});
-
-$('youtube').addEventListener('click', () => {
-  const text = $('query').value.trim();
-  if (!text) {
-    notify('Type the song name at the top first. Then, in YouTube, tap Share on a video and choose Trumpet.');
-    return;
-  }
-  localStorage.setItem('lastSearch', text); // names the video shared back from YouTube
-  location.href = searchUrl(text);
 });
 
 $('captureBack').addEventListener('click', () => history.back());
 $('useFile').addEventListener('click', () => pickFile({ id: target.id, title: $('songName').value.trim() || 'Untitled song' }));
-
-$('listen').addEventListener('click', async () => {
-  if (!listening) {
-    if (!mayReplace('hearing')) return;
-    try {
-      await listener.start();
-      listening = true;
-      $('listen').textContent = 'Stop';
-      $('hearing').textContent = 'Listening…';
-    } catch {
-      $('hearing').textContent = 'Allow the microphone so the app can hear the video.';
-    }
-    return;
-  }
-  const notes = toNotes(stopListening());
-  if (notes.length < 3) {
-    $('hearing').textContent = 'No clear tune heard. Turn the volume up, or try a part with the trumpet alone.';
-    return;
-  }
-  const part = { name: 'Tune', notes };
-  const made = newSong({
-    heard: true,
-    parts: [part],
-    // A beat is one second here: the recording's own timing is kept rather than guessing its tempo.
-    tempos: [{ beat: 0, bpm: 60 }],
-    meters: [{ beat: 0, num: 4, den: 4 }],
-    shift: fitPart(part),
-    speed: 70,
-  });
-  await saveSong(made);
-  imported = await allSongs();
-  openSong(made);
-});
 
 // ---------- Practice ----------
 
@@ -302,7 +341,7 @@ function prepare(r) {
     : r.notes.map(move(shift));
   // The band changes key with the tune but never jumps octaves with it.
   const bandShift = ((shift % 12) + 18) % 12 - 6;
-  const backing = (r.parts ?? []).filter((_, i) => i !== r.part).flatMap((p) => p.notes.map(move(bandShift)));
+  const backing = (r.heard ? [] : r.parts ?? []).filter((_, i) => i !== r.part).flatMap((p) => p.notes.map(move(bandShift)));
   const pitches = melody.map((n) => n[2]);
   return {
     melody,
@@ -336,11 +375,11 @@ function openSong(r) {
   $('part').replaceChildren(...(r.parts ?? []).map((p, i) => new Option(`${i + 1}. ${p.name}`, i, false, i === r.part)));
   document.querySelector('[data-mix=backing]').hidden = !song.backing.length;
   player.mix.click = !r.heard;
-  $('fixRow').hidden = !r.video;
+  $('fixRow').hidden = !(r.heard || r.byHand);
   $('loopLabel').textContent = r.heard ? 'Repeat sections' : 'Repeat bars';
-  const fromCapture = !$('capture').hidden;
+  const fromCapture = !$('capture').hidden || !$('recording').hidden;
   $('video').replaceChildren();
-  $('library').hidden = $('capture').hidden = true;
+  $('library').hidden = $('capture').hidden = $('recording').hidden = true;
   $('practice').hidden = false;
   scrollTo(0, 0);
   if (!fromCapture) history.pushState({}, ''); // otherwise Back would return to the finished video
@@ -351,9 +390,9 @@ function openSong(r) {
 
 function closeSong() {
   player.pause();
-  if (listening) stopListening();
+  if (recordingOn) stopRecorder();
   $('video').replaceChildren();
-  $('practice').hidden = $('capture').hidden = true;
+  $('practice').hidden = $('capture').hidden = $('recording').hidden = true;
   $('library').hidden = false;
   renderLibrary();
 }
@@ -459,7 +498,7 @@ $('part').addEventListener('change', () => {
 /** Correct the note now showing; a song made by ear has one stored note per note shown. */
 function fixNote(change) {
   if (player.playing) player.pause();
-  const { notes } = record.parts[0];
+  const { notes } = record.parts[record.part];
   const at = player.position;
   const i = song.melody.findIndex((n) => n[0] + n[1] > at + 1e-6);
   if (i < 0 || (!change && notes.length === 1)) return;
@@ -495,7 +534,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   player.pause();
   refreshTransport();
-  if (listening) { stopListening(); $('hearing').textContent = 'Stopped. Tap Listen to start again.'; }
+  if (recordingOn) finishRecording();
 });
 
 // ---------- Display ----------

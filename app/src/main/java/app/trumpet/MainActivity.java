@@ -21,8 +21,6 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Map;
@@ -37,11 +35,11 @@ public class MainActivity extends Activity {
     private static final String START = "https://" + HOST + "/index.html";
     private static final int PICK_FILE = 1;
     private static final int ASK_MICROPHONE = 2;
-    private static final int FIND_SONG = 3;
     private static final Pattern VIDEO = Pattern.compile(
             "(?:youtu\\.be/|youtube\\.com/(?:watch\\?(?:\\S*&)?v=|shorts/|live/))([\\w-]{11})");
     private static final Map<String, String> TYPES = Map.of(
-            "html", "text/html", "css", "text/css", "js", "text/javascript");
+            "html", "text/html", "css", "text/css", "js", "text/javascript",
+            "json", "application/json", "bin", "application/octet-stream");
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -104,7 +102,7 @@ public class MainActivity extends Activity {
     }
 
     @SuppressWarnings("deprecation") // the replacement needs Android 11
-    static WindowInsets padForSystemBars(View view, WindowInsets insets) {
+    private static WindowInsets padForSystemBars(View view, WindowInsets insets) {
         view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
         return insets;
@@ -143,10 +141,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == FIND_SONG && result == RESULT_OK) {
-            web.evaluateJavascript("songFound()", null);
-            return;
-        }
         if (request != PICK_FILE || fileCallback == null) return;
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         fileCallback.onReceiveValue(uri == null ? null : new Uri[] {uri});
@@ -159,14 +153,6 @@ public class MainActivity extends Activity {
             if (!HOST.equals(request.getUrl().getHost())) return null; // the YouTube player
             String path = request.getUrl().getPath();
             if (path != null) {
-                if (path.equals("/" + FindActivity.FOUND)) {
-                    try {
-                        return new WebResourceResponse("audio/midi", null,
-                                new FileInputStream(new File(getCacheDir(), FindActivity.FOUND)));
-                    } catch (IOException missing) {
-                        // Falls through to the 404 below.
-                    }
-                }
                 String type = TYPES.get(path.substring(path.lastIndexOf('.') + 1));
                 try {
                     if (type != null) return new WebResourceResponse(type, "utf-8", getAssets().open("www" + path));
@@ -180,11 +166,6 @@ public class MainActivity extends Activity {
 
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            if (HOST.equals(request.getUrl().getHost()) && "/find".equals(request.getUrl().getPath())) {
-                startActivityForResult(new Intent(MainActivity.this, FindActivity.class)
-                        .putExtra(FindActivity.SONG, request.getUrl().getQueryParameter("song")), FIND_SONG);
-                return true;
-            }
             if (!request.isForMainFrame() || HOST.equals(request.getUrl().getHost())) return false;
             // Searches, and links tapped inside the player, open in the YouTube app or browser.
             if ("https".equals(request.getUrl().getScheme())) {

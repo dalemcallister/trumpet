@@ -82,6 +82,5 @@ export function toNotes(readings) {
     const middle = median(pitches);
     return end - start >= MIN_NOTE && median(pitches.map((p) => Math.abs(p - middle))) < MAX_WOBBLE;
   });
-  const t0 = notes[0]?.start ?? 0;
-  return notes.map(({ start, end, note }) => [start - t0, end - start, note]);
+  return notes.map(({ start, end, note }) => [start, end - start, note]);
 }
