@@ -198,6 +198,7 @@ function prepare(r) {
     tempos: r.tempos,
     meters: r.meters,
     length: r.length ?? Math.max(...r.parts.flatMap((p) => p.notes.map((n) => n[0] + n[1]))),
+    zoom: r.heard ? 2 : 1, // beats are whole seconds in a song made by ear
     low: Math.min(...pitches),
     high: Math.max(...pitches),
   };

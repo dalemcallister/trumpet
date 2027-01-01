@@ -20,7 +20,7 @@ export function drawLane(canvas, { song, bars, position, loop }) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
 
-  const scale = Math.max(56, w / 9); // pixels per beat
+  const scale = Math.max(56, w / 9) * song.zoom; // pixels per beat
   const x = (beat) => w * NOW + (beat - position) * scale;
   const first = position - (w * NOW) / scale;
   const last = position + (w * (1 - NOW)) / scale;
@@ -65,7 +65,8 @@ export function drawLane(canvas, { song, bars, position, loop }) {
     g.font = '700 15px system-ui, sans-serif';
     g.fillText(noteName(n), middle, y(n) + 13);
     g.font = '700 12px system-ui, sans-serif';
-    if (g.measureText(fingeringLabel(n)).width <= width) g.fillText(fingeringLabel(n), middle, y(n) + 29);
+    const label = [fingeringLabel(n), fingering(n) || '0'].find((t) => g.measureText(t).width <= width);
+    if (label) g.fillText(label, middle, y(n) + 29);
     g.globalAlpha = 1;
   }
 
