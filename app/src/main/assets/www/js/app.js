@@ -4,7 +4,7 @@ import { notesByFingering, noteName, fingering, fingeringLabel, airLevel, fitShi
 import { barIndexAt } from './timing.js';
 import { allSongs, saveSong, deleteSong } from './store.js';
 import { Recorder } from './recorder.js';
-import { transcribe } from './transcribe.js';
+import { transcribe, TRUMPET } from './transcribe.js';
 import { loudness } from './pitch.js';
 import { videoId, embedUrl, searchUrl } from './youtube.js';
 import { Player } from './player.js';
@@ -288,6 +288,7 @@ async function finishRecording() {
     }
     const made = newSong({
       heard: true,
+      recorded: true,
       parts,
       // A beat is one second here: the recording's own timing is kept rather than guessing its tempo.
       tempos: [{ beat: 0, bpm: 60 }],
@@ -404,6 +405,8 @@ function refreshTransport() {
 }
 
 function refreshSettings() {
+  const fallback = record.recorded && record.parts[0].name !== TRUMPET;
+  $('noTrumpet').hidden = !fallback;
   const bpm = record.heard ? 0 : Math.round(record.tempos.at(-1).beat ? 0 : record.tempos[0].bpm * player.rate);
   $('speedOut').textContent = `${Math.round(player.rate * 100)}%${bpm ? `, ${bpm} beats a minute` : ''}`;
   const s = record.shift ?? 0;

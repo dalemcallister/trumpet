@@ -13,4 +13,4 @@ An Android app for learning songs on a B♭ trumpet. It shows each note's name, 
 
 ## Songs
 
-Only public-domain tunes and original exercises are built in. For other songs, record music with the phone's microphone. The app works out the tune on the phone itself, using Spotify's Basic Pitch model (`vendor/`), and keeps the notes but not the sound. You can also tap in the fingerings from a YouTube video or add a MIDI file. Don't commit copyrighted songs here.
+Only public-domain tunes and original exercises are built in. For other songs, record music with the phone's microphone. The app works out the tune on the phone itself, using Spotify's Basic Pitch model (`vendor/`) and a small network that keeps only the trumpet (`tools/trumpet-model`), and keeps the notes but not the sound. You can also tap in the fingerings from a YouTube video or add a MIDI file. Don't commit copyrighted songs here.

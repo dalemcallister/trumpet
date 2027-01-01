@@ -14,7 +14,7 @@
   <p id="notice" role="status" hidden></p>
   <section>
     <button id="record" class="wide main">● Record music</button>
-    <p class="note">Play any music near the phone and the app works out the tune and the fingerings.</p>
+    <p class="note">Play music near the phone. The app picks out the trumpet and shows its fingerings.</p>
   </section>
   <section>
     <h2>Your goal songs</h2>
@@ -52,8 +52,8 @@
   <p id="recordStatus" role="status"></p>
   <ul class="tips">
     <li>Put the phone close to the speaker or the player.</li>
-    <li>Start with 20 to 30 seconds of the main tune.</li>
-    <li>A tune on its own is the most accurate. With a band, expect to fix some notes.</li>
+    <li>Record 20 to 30 seconds where the trumpet has the tune.</li>
+    <li>The app leaves out the other instruments. The louder the trumpet, the better it does.</li>
   </ul>
 </main>
 
@@ -86,7 +86,7 @@
   </ol>
   <button id="listen" class="wide">Listen</button>
   <p id="hearing" role="status"></p>
-  <p class="note">Works best with one instrument and no band or talking. If the sound is unclear, play the video on a computer next to the phone.</p>
+  <p class="note">The app listens for the trumpet and leaves out other instruments. If the sound is unclear, play the video on a computer next to the phone.</p>
   <button id="useFile" class="wide quiet">Use a MIDI file instead</button>
 </main>
 
@@ -95,6 +95,7 @@
     <button id="back" aria-label="Back to songs">‹ Songs</button>
     <h1 id="title"></h1>
   </header>
+  <p id="noTrumpet" class="note" hidden>No trumpet was heard, so this is the main tune of the recording.</p>
   <div id="now">
     <div id="note"><strong id="name"></strong><span id="air"></span></div>
     <div id="valves" role="img"><i></i><i></i><i></i></div>

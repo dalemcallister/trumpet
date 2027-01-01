@@ -2,6 +2,7 @@
 
 import { detectPitch, loudness, toNotes } from './pitch.js';
 import { traceTune, agreement } from './melody.js';
+import { trumpetTune } from './trumpet.js';
 
 // Fixed by the Basic Pitch model: two-second windows that overlap, whose edge frames are dropped.
 const RATE = 22050;
@@ -9,10 +10,11 @@ const WINDOW = 43844;
 const EDGE = 15;
 const FRAME = 256;
 const HOP = WINDOW - 2 * EDGE * FRAME;
+export const TRUMPET = 'Trumpet only';
 const TOO_QUIET = 0.001;
 
 let ready;
-/** The note model is large, so it loads on first use. */
+/** The models are large, so they load on first use. */
 const loadModel = () => (ready ??= (async () => {
   await new Promise((resolve, reject) => {
     const script = document.createElement('script');
@@ -21,7 +23,11 @@ const loadModel = () => (ready ??= (async () => {
     script.onerror = () => reject(new Error('The note model did not load.'));
     document.head.append(script);
   });
-  return window.tf.loadGraphModel('vendor/basic-pitch/model.json');
+  const [notes, trumpet] = await Promise.all([
+    window.tf.loadGraphModel('vendor/basic-pitch/model.json'),
+    fetch('js/trumpet-model.json').then((r) => r.json()),
+  ]);
+  return { notes, trumpet };
 })().catch((e) => { ready = null; throw e; }));
 
 async function resample(samples, rate) {
@@ -51,6 +57,7 @@ async function followOne(samples, rate) {
 /**
  * Notes heard in a recording, as parts to choose from with the likeliest first:
  * [{ name, notes: [[start, seconds, MIDI number]] }]. Empty if nothing was clear.
+ * The first is named TRUMPET unless no trumpet was heard.
  */
 export async function transcribe({ samples, rate }, onProgress) {
   const peak = samples.reduce((top, s) => Math.max(top, Math.abs(s)), 0);
@@ -64,12 +71,12 @@ export async function transcribe({ samples, rate }, onProgress) {
   const times = [];
   const { tf } = window;
   for (let start = 0; start < sound.length; start += HOP) {
-    onProgress(start / sound.length);
+    onProgress((0.9 * start) / sound.length);
     const input = new Float32Array(WINDOW);
     const lead = EDGE * FRAME;
     input.set(sound.subarray(Math.max(0, start - lead), start - lead + WINDOW), Math.max(0, lead - start));
     const x = tf.tensor3d(input, [1, WINDOW, 1]);
-    const out = model.execute(x, ['Identity_1', 'Identity_2']);
+    const out = model.notes.execute(x, ['Identity_1', 'Identity_2']);
     const [[f], [o]] = await Promise.all(out.map((t) => t.array()));
     tf.dispose([x, ...out]);
     for (let k = EDGE; k < f.length - EDGE; k++) {
@@ -83,13 +90,16 @@ export async function transcribe({ samples, rate }, onProgress) {
 
   const tune = traceTune(frames, onsets, times);
   const one = await followOne(even, rate);
+  let trumpet = await trumpetTune(model.trumpet, sound, frames, onsets, times);
+  // With nothing else playing, the one-instrument reading times repeated notes better.
+  const alone = agreement(tune, one) > 0.75;
+  if (alone && agreement(one, trumpet) > 0.5) trumpet = one;
   const parts = [
+    { name: TRUMPET, notes: trumpet },
     { name: 'Main tune', notes: tune },
     { name: 'One instrument alone', notes: one },
     { name: 'Higher notes', notes: traceTune(frames, onsets, times, { higher: 0.04 }) },
   ];
-  // With nothing else playing, the one-instrument reading times repeated notes better.
-  if (agreement(tune, one) > 0.75) parts.unshift(...parts.splice(1, 1));
   return parts.filter((p) => p.notes.length > 2).map(({ name, notes }) => {
     const first = notes[0][0];
     return { name, notes: notes.map(([s, l, n]) => [s - first, l, n]) };
