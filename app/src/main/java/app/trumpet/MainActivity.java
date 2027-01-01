@@ -1,5 +1,6 @@
 package app.trumpet;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -70,7 +71,8 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    @SuppressWarnings("deprecation") // used before Android 13
+    @SuppressLint("GestureBackNavigation") // newer versions use the callback set in onCreate
+    @SuppressWarnings("deprecation")
     public void onBackPressed() {
         goBack();
     }
