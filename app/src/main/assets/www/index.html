@@ -13,17 +13,15 @@
   <h1>Trumpet</h1>
   <p id="notice" role="status" hidden></p>
   <section>
-    <h2>Your goal songs</h2>
-    <p class="note">Tap one to make its tutorial from a YouTube trumpet lesson.</p>
-    <ul id="goals"></ul>
+    <form id="find">
+      <input id="query" type="text" placeholder="What do you want to play?" aria-label="Song name" autocomplete="off">
+      <button class="main">Find</button>
+    </form>
+    <p class="note">Add the artist for better results, such as “Take Five Dave Brubeck”.</p>
   </section>
   <section>
-    <h2>Any song from YouTube</h2>
-    <form id="find">
-      <input id="query" type="text" placeholder="Song name or YouTube link" aria-label="Song name or YouTube link" autocomplete="off">
-      <button>Find</button>
-    </form>
-    <p class="note">In YouTube, open a video, then tap Share and choose Trumpet.</p>
+    <h2>Your goal songs</h2>
+    <ul id="goals"></ul>
   </section>
   <section>
     <h2>Start here</h2>
@@ -36,7 +34,8 @@
   <section>
     <h2>Added by you</h2>
     <ul id="imported"></ul>
-    <button id="add" class="wide">Add a MIDI file</button>
+    <button id="add" class="wide">Add a MIDI file from this phone</button>
+    <button id="youtube" class="wide quiet">Can't find it? Copy from a YouTube lesson</button>
   </section>
   <input id="file" type="file" accept=".mid,.midi,audio/midi,audio/x-midi,audio/mid" hidden>
 </main>
@@ -92,6 +91,7 @@
   </div>
   <p class="note">Use the arrows to go one note at a time.</p>
   <div id="settings">
+    <label class="row" id="partRow">Not the tune? Try <select id="part"></select></label>
     <label class="row">Speed <output id="speedOut"></output>
       <input id="speed" type="range" min="30" max="120" step="5"></label>
     <div class="row" id="fixRow">Wrong note?
@@ -109,7 +109,6 @@
     <div class="row">Pitch <output id="keyOut"></output>
       <span><button id="down" aria-label="Lower the song">Lower</button>
       <button id="up" aria-label="Raise the song">Higher</button></span></div>
-    <label class="row" id="partRow">Tune is in <select id="part"></select></label>
     <button id="remove" class="wide quiet">Remove this song</button>
   </div>
 </main>

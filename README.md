@@ -13,4 +13,4 @@ An Android app for learning songs on a B♭ trumpet. It shows each note's name, 
 
 ## Songs
 
-Only public-domain tunes and original exercises are built in. For other songs, open a YouTube video in the app and tap the fingerings it shows, let the app listen through the microphone, or add a MIDI file. Sound is analysed as it arrives and never stored, and the notes stay on the phone. Don't commit copyrighted songs here.
+Only public-domain tunes and original exercises are built in. For other songs, search the web for a MIDI file from inside the app (`FindActivity`), open a YouTube video in the app and tap the fingerings it shows, let the app listen through the microphone, or add a MIDI file. Sound is analysed as it arrives and never stored, and the notes stay on the phone. Don't commit copyrighted songs here.

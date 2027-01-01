@@ -44,6 +44,7 @@ export function parseMidi(buffer) {
     let trackName = '';
     const open = new Map();
     const found = [];
+    const programs = new Map();
 
     while (p < end) {
       tick += varint();
@@ -65,6 +66,7 @@ export function parseMidi(buffer) {
         const a = d.getUint8(p++);
         const b = kind === 0xc || kind === 0xd ? 0 : d.getUint8(p++);
         const key = channel * 128 + a;
+        if (kind === 0xc && !programs.has(channel)) programs.set(channel, a);
         if (kind === 9 && b > 0) {
           if (!open.has(key)) open.set(key, []);
           open.get(key).push(beat);
@@ -81,7 +83,7 @@ export function parseMidi(buffer) {
     for (const { channel, note } of found) {
       if (channel === DRUMS) continue;
       const key = `${track}/${channel}`;
-      if (!parts.has(key)) parts.set(key, { name: trackName || `Part ${parts.size + 1}`, notes: [] });
+      if (!parts.has(key)) parts.set(key, partOf(trackName, programs.get(channel)));
       parts.get(key).notes.push(note);
     }
     track++;
@@ -96,6 +98,14 @@ export function parseMidi(buffer) {
     tempos: normalise(tempos, { beat: 0, bpm: 120 }),
     meters: normalise(meters, { beat: 0, num: 4, den: 4 }),
   };
+}
+
+const FAMILIES = ['Piano', 'Bells', 'Organ', 'Guitar', 'Bass', 'Strings', 'Choir', 'Brass',
+  'Sax or reed', 'Flute', 'Synth lead', 'Synth pad', 'Effects', 'World', 'Percussion', 'Effects'];
+
+function partOf(trackName, program = 0) {
+  const sound = { 56: 'Trumpet', 57: 'Trombone', 59: 'Muted trumpet' }[program] ?? FAMILIES[program >> 3];
+  return { name: trackName ? `${trackName} (${sound})` : sound, program, notes: [] };
 }
 
 /** Sort, keep the last entry at each beat, and make sure the map begins at beat 0. */
@@ -124,12 +134,15 @@ export function toMelody(notes) {
 
 /** Best guess at the tune: a part named like one, else single notes in a singable range. */
 export function guessMelody(parts) {
-  const score = ({ name, notes }) => {
+  const longest = Math.max(...parts.map((p) => p.notes.length));
+  const score = ({ name, program, notes }) => {
     const line = toMelody(notes);
     const mean = line.reduce((sum, n) => sum + n[2], 0) / line.length;
     let s = line.length / notes.length;
     if (/melod|vocal|voice|lead|trumpet|sax|tune/i.test(name)) s += 2;
-    if (/bass|drum|pad|string|chord/i.test(name)) s -= 1;
+    if (/bass|drum|pad|string|chord|harmony|backing/i.test(name)) s -= 1;
+    if (program >= 56 && program < 80) s += 1; // brass, reeds, flutes: instruments that carry tunes
+    s += 0.5 * Math.min(1, line.length / (longest * 0.3)); // a few fills are not the tune
     if (mean < 52 || mean > 86) s -= 1;
     if (line.length < 12) s -= 0.5;
     return s;

@@ -1,6 +1,7 @@
 import { STARTERS, EXERCISES, GOALS } from './songs.js';
 import { parseMidi, toMelody, guessMelody } from './midi.js';
 import { notesByFingering, noteName, fingering, fingeringLabel, airLevel, fitShift, WRITTEN_OFFSET } from './theory.js';
+import { barIndexAt } from './timing.js';
 import { allSongs, saveSong, deleteSong } from './store.js';
 import { Listener } from './listen.js';
 import { toNotes } from './pitch.js';
@@ -44,14 +45,13 @@ const pickFile = (slot) => {
 };
 
 function renderLibrary() {
-  $('goals').replaceChildren(...GOALS.map(({ slot, title, warmup, video, beats }) => {
+  $('goals').replaceChildren(...GOALS.map(({ slot, title, video, beats, artist }) => {
     const make = () => openCapture({ id: slot, title, video, beats });
     const own = imported.find((s) => s.id === slot);
     if (own) return item(title, 'Ready to practise', () => openSong(own),
       own.video && { label: 'Edit', action: make });
-    const exercise = EXERCISES.find((e) => e.id === warmup);
-    return item(title, 'Tap to make the tutorial', make,
-      { label: 'Warm-up', action: () => openSong(exercise) });
+    return item(title, 'Tap to find it',
+      () => findSong({ id: slot, title }, `${title} ${artist}`), { label: 'YouTube', action: make });
   }));
   $('starters').replaceChildren(...STARTERS.map((s) => item(s.title, s.hint, () => openSong(s))));
   $('exercises').replaceChildren(...EXERCISES.map((s) => item(s.title, s.hint, () => openSong(s))));
@@ -70,14 +70,27 @@ function notify(text) {
 $('add').addEventListener('click', () => pickFile(null));
 $('file').addEventListener('change', async () => {
   const file = $('file').files[0];
-  if (!file) return;
+  if (file) addMidi(await file.arrayBuffer(), file.name.replace(/\.midi?$/i, ''));
+});
+
+/** The Android shell opens a web search at this address and calls songFound() with the result. */
+function findSong(slot, words) {
+  pendingSlot = slot;
+  location.href = `/find?song=${encodeURIComponent(words)}`;
+}
+window.songFound = async () => {
+  const file = await fetch('/found.mid', { cache: 'no-store' });
+  addMidi(await file.arrayBuffer(), pendingSlot.title);
+};
+
+async function addMidi(data, title) {
   try {
-    const midi = parseMidi(await file.arrayBuffer());
+    const midi = parseMidi(data);
     const part = guessMelody(midi.parts);
     const added = {
       ...midi,
       id: pendingSlot?.id ?? `file-${Date.now()}`,
-      title: pendingSlot?.title ?? file.name.replace(/\.midi?$/i, ''),
+      title: pendingSlot?.title ?? title,
       part,
       shift: fitPart(midi.parts[part]),
       speed: 70,
@@ -89,7 +102,7 @@ $('file').addEventListener('change', async () => {
   } catch (e) {
     notify(e instanceof RangeError ? 'This MIDI file is damaged or incomplete.' : e.message);
   }
-});
+}
 
 // ---------- Making a tutorial from a video ----------
 
@@ -226,9 +239,18 @@ $('find').addEventListener('submit', (e) => {
   if (video) {
     openCapture({ title: '', video });
   } else {
-    localStorage.setItem('lastSearch', text); // names the video shared back from YouTube
-    location.href = searchUrl(text);
+    findSong({ title: text }, text);
   }
+});
+
+$('youtube').addEventListener('click', () => {
+  const text = $('query').value.trim();
+  if (!text) {
+    notify('Type the song name at the top first. Then, in YouTube, tap Share on a video and choose Trumpet.');
+    return;
+  }
+  localStorage.setItem('lastSearch', text); // names the video shared back from YouTube
+  location.href = searchUrl(text);
 });
 
 $('captureBack').addEventListener('click', () => history.back());
@@ -302,8 +324,10 @@ function openSong(r) {
   player.rate = (r.speed ?? 100) / 100;
   $('title').textContent = r.title;
   $('speed').value = r.speed ?? 100;
-  $('from').value = 1;
-  $('to').value = Math.min(4, player.bars.length);
+  const entry = barIndexAt(player.bars, song.melody[0][0]); // skip any introduction
+  player.rest = player.bars[entry].start;
+  $('from').value = entry + 1;
+  $('to').value = Math.min(entry + 4, player.bars.length);
   $('from').max = $('to').max = player.bars.length;
   $('partRow').hidden = !r.parts || r.parts.length < 2;
   $('remove').hidden = !r.parts;

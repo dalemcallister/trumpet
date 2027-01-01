@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../app/src/main/assets/www/js/theory.js';
 import { secondsAt, beatAt, barsOf, barIndexAt } from '../app/src/main/assets/www/js/timing.js';
 import { parseMidi, toMelody, guessMelody } from '../app/src/main/assets/www/js/midi.js';
-import { STARTERS, EXERCISES, GOALS } from '../app/src/main/assets/www/js/songs.js';
+import { STARTERS, EXERCISES } from '../app/src/main/assets/www/js/songs.js';
 
 test('fingerings match the standard chart', () => {
   const chart = { 54: '123', 55: '13', 60: '', 62: '13', 64: '12', 65: '1', 67: '', 68: '23', 69: '12', 70: '1',
@@ -53,7 +53,6 @@ test('built-in songs fill whole bars and stay in the easy range', () => {
     assert.equal(s.length % ((num * 4) / den), 0, s.title);
     for (const [, , n] of s.notes) assert.ok(n >= 55 && n <= T.EASY_HIGH, s.title);
   }
-  for (const g of GOALS) assert.ok(EXERCISES.some((e) => e.id === g.warmup));
 });
 
 const chunk = (tag, bytes) => [...Buffer.from(tag), 0, 0, bytes.length >> 8, bytes.length & 255, ...bytes];
@@ -69,7 +68,7 @@ test('reads tempo, meter, names, running status and drops drums', () => {
   assert.equal(song.title, 'Tune');
   assert.deepEqual(song.meters, [{ beat: 0, num: 5, den: 4 }]);
   assert.equal(song.tempos[0].bpm, 120);
-  assert.deepEqual(song.parts, [{ name: 'Melody', notes: [[0, 1, 60], [1, 2, 62]] }]);
+  assert.deepEqual(song.parts, [{ name: 'Melody (Piano)', program: 0, notes: [[0, 1, 60], [1, 2, 62]] }]);
 });
 
 test('rejects files that are not MIDI', () => {
@@ -80,5 +79,6 @@ test('rejects files that are not MIDI', () => {
 test('melody is one note at a time and prefers the named part', () => {
   assert.deepEqual(toMelody([[0, 4, 60], [0, 1, 64], [2, 1, 62]]), [[0, 1, 64], [2, 1, 62]]);
   const line = Array.from({ length: 20 }, (_, i) => [i, 1, 65]);
+  assert.equal(guessMelody([{ name: '', program: 0, notes: line }, { name: '', program: 65, notes: line }]), 1);
   assert.equal(guessMelody([{ name: 'Bass', notes: line }, { name: 'Lead Vocal', notes: line }]), 1);
 });
