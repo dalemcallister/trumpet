@@ -48,12 +48,27 @@
   </header>
   <label class="row">Song <input id="songName" type="text" autocomplete="off"></label>
   <div id="video"></div>
+  <p class="note">Pause the video on each note, find its valves below, and tap the note. Further right is higher.</p>
+  <div id="lengths" class="row">Beats
+    <span><button data-beats="0.5">½</button>
+    <button data-beats="1">1</button>
+    <button data-beats="2">2</button>
+    <button data-beats="3">3</button>
+    <button data-beats="4">4</button></span></div>
+  <div id="grid"></div>
+  <p id="tapped" role="status"></p>
+  <div id="tapActions">
+    <button id="undo">Undo</button>
+    <button id="rest">Rest</button>
+    <button id="done" class="main">Practise</button>
+  </div>
+  <h2>Or let the app listen</h2>
   <ol>
     <li>Find where the trumpet plays the tune alone. Turn the volume up and unplug headphones.</li>
     <li>Tap Listen, then play that part of the video.</li>
     <li>Tap Stop when the tune ends.</li>
   </ol>
-  <button id="listen" class="wide main">Listen</button>
+  <button id="listen" class="wide">Listen</button>
   <p id="hearing" role="status"></p>
   <p class="note">Works best with one instrument and no band or talking. If the sound is unclear, play the video on a computer next to the phone.</p>
   <button id="useFile" class="wide quiet">Use a MIDI file instead</button>

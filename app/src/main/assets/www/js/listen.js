@@ -1,6 +1,6 @@
 import { detectPitch, loudness } from './pitch.js';
 
-const SILENCE = 0.004;
+export const SILENCE = 0.0002; // phones record their own speaker very quietly
 const EVERY_MS = 15;
 
 /** Follows the microphone. Sound is analysed as it arrives and never stored. */

@@ -15,6 +15,13 @@ test('fingerings match the standard chart', () => {
   assert.equal(T.fingeringLabel(60), 'Open');
 });
 
+test('the tapping grid holds each note once, under its own fingering', () => {
+  const grid = T.notesByFingering();
+  const all = grid.flatMap(([, notes]) => notes).sort((a, b) => a - b);
+  assert.deepEqual(all, Array.from({ length: 28 }, (_, i) => 54 + i));
+  for (const [valves, notes] of grid) for (const n of notes) assert.equal(T.fingering(n), valves);
+});
+
 test('notes sharing a fingering and neighbouring in pitch get different air levels', () => {
   const open = [60, 67, 72, 76, 79, 84];
   assert.deepEqual(open.map(T.airLevel), [1, 2, 3, 4, 5, 6]);

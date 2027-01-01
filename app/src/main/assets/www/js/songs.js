@@ -72,5 +72,5 @@ export const EXERCISES = [
 export const GOALS = [
   { slot: 'goal-loved', title: 'You Have Been Loved', warmup: 'long-notes', video: 'HgDpw4YlN4Y' },
   { slot: 'goal-cantaloupe', title: 'Cantaloupe Island', warmup: 'minor-groove', video: 'Mfq9AsirsJE' },
-  { slot: 'goal-take-five', title: 'Take Five', warmup: 'count-five', video: 'M2FMfEiZOM4' },
+  { slot: 'goal-take-five', title: 'Take Five', warmup: 'count-five', video: 'M2FMfEiZOM4', beats: 5 },
 ];

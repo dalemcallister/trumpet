@@ -1,12 +1,12 @@
 import { STARTERS, EXERCISES, GOALS } from './songs.js';
 import { parseMidi, toMelody, guessMelody } from './midi.js';
-import { noteName, fingering, fingeringLabel, airLevel, fitShift, WRITTEN_OFFSET } from './theory.js';
+import { notesByFingering, noteName, fingering, fingeringLabel, airLevel, fitShift, WRITTEN_OFFSET } from './theory.js';
 import { allSongs, saveSong, deleteSong } from './store.js';
 import { Listener } from './listen.js';
 import { toNotes } from './pitch.js';
 import { videoId, embedUrl, searchUrl } from './youtube.js';
 import { Player } from './player.js';
-import { drawLane } from './lane.js';
+import { drawLane, COLOURS } from './lane.js';
 
 const $ = (id) => document.getElementById(id);
 const AIR = ['Very slow air', 'Slow air', 'Medium air', 'Fast air', 'Faster air', 'Fastest air'];
@@ -44,11 +44,11 @@ const pickFile = (slot) => {
 };
 
 function renderLibrary() {
-  $('goals').replaceChildren(...GOALS.map(({ slot, title, warmup, video }) => {
-    const make = () => openCapture({ id: slot, title, video });
+  $('goals').replaceChildren(...GOALS.map(({ slot, title, warmup, video, beats }) => {
+    const make = () => openCapture({ id: slot, title, video, beats });
     const own = imported.find((s) => s.id === slot);
     if (own) return item(title, 'Ready to practise', () => openSong(own),
-      own.heard && { label: 'Redo', action: make });
+      own.video && { label: 'Edit', action: make });
     const exercise = EXERCISES.find((e) => e.id === warmup);
     return item(title, 'Tap to make the tutorial', make,
       { label: 'Warm-up', action: () => openSong(exercise) });
@@ -57,7 +57,8 @@ function renderLibrary() {
   $('exercises').replaceChildren(...EXERCISES.map((s) => item(s.title, s.hint, () => openSong(s))));
   $('imported').replaceChildren(...imported
     .filter((s) => !GOALS.some((g) => g.slot === s.id))
-    .map((s) => item(s.title, s.heard ? 'Made from YouTube' : 'MIDI file', () => openSong(s))));
+    .map((s) => item(s.title, s.video ? 'Made from YouTube' : 'MIDI file', () => openSong(s),
+      s.video && { label: 'Edit', action: () => openCapture(s) })));
 }
 
 function notify(text) {
@@ -92,7 +93,10 @@ $('file').addEventListener('change', async () => {
 
 // ---------- Making a tutorial from a video ----------
 
-let target = null; // { id, title, video } being made
+let target = null; // { id, title, video, beats } being made
+let tapped = null; // the song being copied note by note, saved after every tap
+let beats = 1; // length of the next tapped note
+let replaceArmed = false;
 let listening = false;
 const listener = new Listener(({ pitch }) => {
   $('hearing').textContent = pitch === null ? 'Listening…' : `Hearing ${noteName(Math.round(pitch) + WRITTEN_OFFSET)}`;
@@ -109,7 +113,11 @@ function showVideo(id) {
 }
 
 function openCapture(t) {
-  target = t;
+  target = { ...t, id: t.id ?? `video-${t.video}-${Date.now()}` };
+  const saved = imported.find((s) => s.id === target.id);
+  tapped = saved?.byHand ? saved : null;
+  replaceArmed = false;
+  showTapped();
   notify('');
   $('songName').value = t.title;
   showVideo(t.video);
@@ -119,6 +127,90 @@ function openCapture(t) {
   scrollTo(0, 0);
   history.pushState({}, '');
 }
+
+/** Making a song a second way replaces the first, so ask once. */
+function mayReplace(where) {
+  const saved = imported.find((s) => s.id === target.id);
+  if (!saved || replaceArmed) return true;
+  replaceArmed = true;
+  $(where).textContent = 'This replaces the tune you already have. Tap again to go ahead.';
+  return false;
+}
+
+const newSong = (fields) => ({
+  id: target.id,
+  title: $('songName').value.trim() || 'Untitled song',
+  video: target.video,
+  part: 0,
+  ...fields,
+});
+
+function showTapped() {
+  const notes = tapped?.parts[0].notes ?? [];
+  $('tapped').textContent = notes.length
+    ? `${notes.length} note${notes.length > 1 ? 's' : ''}: ${notes.slice(-6).map((n) => noteName(n[2] + WRITTEN_OFFSET)).join('  ')}`
+    : '';
+  $('undo').disabled = $('rest').disabled = $('done').disabled = !notes.length;
+  for (const b of $('lengths').querySelectorAll('button')) b.setAttribute('aria-pressed', Number(b.dataset.beats) === beats);
+}
+
+async function keepTapped() {
+  showTapped();
+  if (tapped.parts[0].notes.length) await saveSong(tapped);
+  else { await deleteSong(tapped.id); tapped = null; }
+  imported = await allSongs();
+}
+
+function tapNote(written) {
+  player.preview(written);
+  if (!tapped) {
+    if (!mayReplace('tapped')) return;
+    tapped = newSong({
+      byHand: true,
+      parts: [{ name: 'Tune', notes: [] }],
+      length: 0,
+      tempos: [{ beat: 0, bpm: 80 }],
+      meters: [{ beat: 0, num: target.beats ?? 4, den: 4 }],
+      shift: 0, // keep the fingerings exactly as the video shows them
+      speed: 100,
+    });
+  }
+  tapped.parts[0].notes.push([tapped.length, beats, written - tapped.shift - WRITTEN_OFFSET]);
+  tapped.length += beats;
+  keepTapped();
+}
+
+$('grid').append(...notesByFingering().map(([valves, notes]) => {
+  const row = document.createElement('div');
+  const label = document.createElement('span');
+  label.textContent = fingeringLabel(notes[0]);
+  row.append(label, ...notes.map((n) => {
+    const b = document.createElement('button');
+    b.textContent = noteName(n);
+    b.style.background = COLOURS[valves];
+    b.setAttribute('aria-label', `${noteName(n)}, ${fingeringLabel(n)}, ${AIR[airLevel(n) - 1]}`);
+    b.addEventListener('click', () => tapNote(n));
+    return b;
+  }));
+  return row;
+}));
+for (const b of $('lengths').querySelectorAll('button')) {
+  b.addEventListener('click', () => { beats = Number(b.dataset.beats); showTapped(); });
+}
+$('undo').addEventListener('click', () => {
+  const { notes } = tapped.parts[0];
+  const last = notes.at(-1);
+  // A rest is only extra length after the last note, so it goes first.
+  if (tapped.length > last[0] + last[1]) tapped.length = last[0] + last[1];
+  else tapped.length = notes.pop()[0];
+  keepTapped();
+});
+$('rest').addEventListener('click', () => { tapped.length += beats; keepTapped(); });
+$('done').addEventListener('click', async () => {
+  tapped.title = $('songName').value.trim() || tapped.title;
+  await keepTapped();
+  openSong(tapped);
+});
 
 function stopListening() {
   listening = false;
@@ -140,10 +232,11 @@ $('find').addEventListener('submit', (e) => {
 });
 
 $('captureBack').addEventListener('click', () => history.back());
-$('useFile').addEventListener('click', () => pickFile(target.id && target));
+$('useFile').addEventListener('click', () => pickFile({ id: target.id, title: $('songName').value.trim() || 'Untitled song' }));
 
 $('listen').addEventListener('click', async () => {
   if (!listening) {
+    if (!mayReplace('hearing')) return;
     try {
       await listener.start();
       listening = true;
@@ -160,18 +253,15 @@ $('listen').addEventListener('click', async () => {
     return;
   }
   const part = { name: 'Tune', notes };
-  const made = {
-    id: target.id ?? `video-${target.video}-${Date.now()}`,
-    title: $('songName').value.trim() || 'Untitled song',
+  const made = newSong({
     heard: true,
     parts: [part],
-    part: 0,
     // A beat is one second here: the recording's own timing is kept rather than guessing its tempo.
     tempos: [{ beat: 0, bpm: 60 }],
     meters: [{ beat: 0, num: 4, den: 4 }],
     shift: fitPart(part),
     speed: 70,
-  };
+  });
   await saveSong(made);
   imported = await allSongs();
   openSong(made);
@@ -222,7 +312,7 @@ function openSong(r) {
   $('part').replaceChildren(...(r.parts ?? []).map((p, i) => new Option(`${i + 1}. ${p.name}`, i, false, i === r.part)));
   document.querySelector('[data-mix=backing]').hidden = !song.backing.length;
   player.mix.click = !r.heard;
-  $('fixRow').hidden = !r.heard;
+  $('fixRow').hidden = !r.video;
   $('loopLabel').textContent = r.heard ? 'Repeat sections' : 'Repeat bars';
   const fromCapture = !$('capture').hidden;
   $('video').replaceChildren();
@@ -349,7 +439,15 @@ function fixNote(change) {
   const at = player.position;
   const i = song.melody.findIndex((n) => n[0] + n[1] > at + 1e-6);
   if (i < 0 || (!change && notes.length === 1)) return;
-  if (change) notes[i][2] += change; else notes.splice(i, 1);
+  if (change) {
+    notes[i][2] += change;
+  } else {
+    const [gone] = notes.splice(i, 1);
+    if (record.byHand) { // close the gap
+      for (const n of notes.slice(i)) n[0] -= gone[1];
+      record.length -= gone[1];
+    }
+  }
   rebuild();
   persist();
   if (change) player.preview(song.melody[i][2]);

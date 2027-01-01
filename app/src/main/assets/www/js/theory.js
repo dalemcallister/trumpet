@@ -36,6 +36,12 @@ export function airLevel(written) {
   return [60, 67, 72, 76, 79].filter((top) => written > top).length + 1;
 }
 
+/** Notes up to written A5 grouped by fingering, each group low to high: [['', [60, 67, ...]], ...]. */
+export function notesByFingering() {
+  return ['', '2', '1', '12', '23', '13', '123'].map((valves) =>
+    [valves, FINGERINGS.flatMap((f, i) => (f === valves && i + LOWEST <= 81 ? [i + LOWEST] : []))]);
+}
+
 /** Semitones to move a melody so it sits in an easy range. Whole octaves keep the key. */
 export function fitShift(written, low = EASY_LOW, high = EASY_HIGH) {
   if (!written.length) return 0;
