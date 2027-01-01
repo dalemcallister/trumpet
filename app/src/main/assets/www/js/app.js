@@ -2,6 +2,9 @@ import { STARTERS, EXERCISES, GOALS } from './songs.js';
 import { parseMidi, toMelody, guessMelody } from './midi.js';
 import { noteName, fingering, fingeringLabel, airLevel, fitShift, WRITTEN_OFFSET } from './theory.js';
 import { allSongs, saveSong, deleteSong } from './store.js';
+import { Listener } from './listen.js';
+import { toNotes } from './pitch.js';
+import { videoId, embedUrl, searchUrl } from './youtube.js';
 import { Player } from './player.js';
 import { drawLane } from './lane.js';
 
@@ -41,18 +44,20 @@ const pickFile = (slot) => {
 };
 
 function renderLibrary() {
-  $('goals').replaceChildren(...GOALS.map(({ slot, title, warmup }) => {
+  $('goals').replaceChildren(...GOALS.map(({ slot, title, warmup, video }) => {
+    const make = () => openCapture({ id: slot, title, video });
     const own = imported.find((s) => s.id === slot);
-    if (own) return item(title, 'Ready to practise', () => openSong(own));
+    if (own) return item(title, 'Ready to practise', () => openSong(own),
+      own.heard && { label: 'Redo', action: make });
     const exercise = EXERCISES.find((e) => e.id === warmup);
-    return item(title, 'Tap to add its MIDI file', () => pickFile({ id: slot, title }),
+    return item(title, 'Tap to make the tutorial', make,
       { label: 'Warm-up', action: () => openSong(exercise) });
   }));
   $('starters').replaceChildren(...STARTERS.map((s) => item(s.title, s.hint, () => openSong(s))));
   $('exercises').replaceChildren(...EXERCISES.map((s) => item(s.title, s.hint, () => openSong(s))));
   $('imported').replaceChildren(...imported
     .filter((s) => !GOALS.some((g) => g.slot === s.id))
-    .map((s) => item(s.title, `${s.parts.length} part${s.parts.length > 1 ? 's' : ''}`, () => openSong(s))));
+    .map((s) => item(s.title, s.heard ? 'Made from YouTube' : 'MIDI file', () => openSong(s))));
 }
 
 function notify(text) {
@@ -83,6 +88,93 @@ $('file').addEventListener('change', async () => {
   } catch (e) {
     notify(e instanceof RangeError ? 'This MIDI file is damaged or incomplete.' : e.message);
   }
+});
+
+// ---------- Making a tutorial from a video ----------
+
+let target = null; // { id, title, video } being made
+let listening = false;
+const listener = new Listener(({ pitch }) => {
+  $('hearing').textContent = pitch === null ? 'Listening…' : `Hearing ${noteName(Math.round(pitch) + WRITTEN_OFFSET)}`;
+});
+
+/** A new frame each time: changing an existing one's address would add a step to Back. */
+function showVideo(id) {
+  const frame = document.createElement('iframe');
+  frame.title = 'YouTube video';
+  frame.allow = 'autoplay; encrypted-media; fullscreen';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.src = embedUrl(id);
+  $('video').replaceChildren(frame);
+}
+
+function openCapture(t) {
+  target = t;
+  notify('');
+  $('songName').value = t.title;
+  showVideo(t.video);
+  $('hearing').textContent = '';
+  $('library').hidden = true;
+  $('capture').hidden = false;
+  scrollTo(0, 0);
+  history.pushState({}, '');
+}
+
+function stopListening() {
+  listening = false;
+  $('listen').textContent = 'Listen';
+  return listener.stop();
+}
+
+$('find').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('query').value.trim();
+  if (!text) return;
+  const video = videoId(text);
+  if (video) {
+    openCapture({ title: '', video });
+  } else {
+    localStorage.setItem('lastSearch', text); // names the video shared back from YouTube
+    location.href = searchUrl(text);
+  }
+});
+
+$('captureBack').addEventListener('click', () => history.back());
+$('useFile').addEventListener('click', () => pickFile(target.id && target));
+
+$('listen').addEventListener('click', async () => {
+  if (!listening) {
+    try {
+      await listener.start();
+      listening = true;
+      $('listen').textContent = 'Stop';
+      $('hearing').textContent = 'Listening…';
+    } catch {
+      $('hearing').textContent = 'Allow the microphone so the app can hear the video.';
+    }
+    return;
+  }
+  const notes = toNotes(stopListening());
+  if (notes.length < 3) {
+    $('hearing').textContent = 'No clear tune heard. Turn the volume up, or try a part with the trumpet alone.';
+    return;
+  }
+  const part = { name: 'Tune', notes };
+  const made = {
+    id: target.id ?? `video-${target.video}-${Date.now()}`,
+    title: $('songName').value.trim() || 'Untitled song',
+    heard: true,
+    parts: [part],
+    part: 0,
+    // A beat is one second here: the recording's own timing is kept rather than guessing its tempo.
+    tempos: [{ beat: 0, bpm: 60 }],
+    meters: [{ beat: 0, num: 4, den: 4 }],
+    shift: fitPart(part),
+    speed: 70,
+  };
+  await saveSong(made);
+  imported = await allSongs();
+  openSong(made);
 });
 
 // ---------- Practice ----------
@@ -128,10 +220,15 @@ function openSong(r) {
   $('remove').textContent = 'Remove this song';
   $('part').replaceChildren(...(r.parts ?? []).map((p, i) => new Option(`${i + 1}. ${p.name}`, i, false, i === r.part)));
   document.querySelector('[data-mix=backing]').hidden = !song.backing.length;
-  $('library').hidden = true;
+  player.mix.click = !r.heard;
+  $('fixRow').hidden = !r.heard;
+  $('loopLabel').textContent = r.heard ? 'Repeat sections' : 'Repeat bars';
+  const fromCapture = !$('capture').hidden;
+  $('video').replaceChildren();
+  $('library').hidden = $('capture').hidden = true;
   $('practice').hidden = false;
   scrollTo(0, 0);
-  history.pushState({ practice: true }, '');
+  if (!fromCapture) history.pushState({}, ''); // otherwise Back would return to the finished video
   refreshSettings();
   refreshTransport();
   requestAnimationFrame(frame);
@@ -139,7 +236,9 @@ function openSong(r) {
 
 function closeSong() {
   player.pause();
-  $('practice').hidden = true;
+  if (listening) stopListening();
+  $('video').replaceChildren();
+  $('practice').hidden = $('capture').hidden = true;
   $('library').hidden = false;
   renderLibrary();
 }
@@ -151,7 +250,7 @@ function refreshTransport() {
 }
 
 function refreshSettings() {
-  const bpm = Math.round(record.tempos.at(-1).beat ? 0 : record.tempos[0].bpm * player.rate);
+  const bpm = record.heard ? 0 : Math.round(record.tempos.at(-1).beat ? 0 : record.tempos[0].bpm * player.rate);
   $('speedOut').textContent = `${Math.round(player.rate * 100)}%${bpm ? `, ${bpm} beats a minute` : ''}`;
   const s = record.shift ?? 0;
   const steps = (n) => `${n} half-step${n > 1 ? 's' : ''}`;
@@ -242,6 +341,22 @@ $('part').addEventListener('change', () => {
   persist();
 });
 
+/** Correct the note now showing; a song made by ear has one stored note per note shown. */
+function fixNote(change) {
+  if (player.playing) player.pause();
+  const { notes } = record.parts[0];
+  const at = player.position;
+  const i = song.melody.findIndex((n) => n[0] + n[1] > at + 1e-6);
+  if (i < 0 || (!change && notes.length === 1)) return;
+  if (change) notes[i][2] += change; else notes.splice(i, 1);
+  rebuild();
+  persist();
+  if (change) player.preview(song.melody[i][2]);
+}
+$('fixDown').addEventListener('click', () => fixNote(-1));
+$('fixUp').addEventListener('click', () => fixNote(1));
+$('fixDelete').addEventListener('click', () => fixNote(0));
+
 $('remove').addEventListener('click', async () => {
   if (!removeArmed) {
     removeArmed = true;
@@ -254,7 +369,10 @@ $('remove').addEventListener('click', async () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { player.pause(); refreshTransport(); }
+  if (!document.hidden) return;
+  player.pause();
+  refreshTransport();
+  if (listening) { stopListening(); $('hearing').textContent = 'Stopped. Tap Listen to start again.'; }
 });
 
 // ---------- Display ----------
@@ -289,5 +407,12 @@ function frame() {
 }
 
 renderLibrary();
+// A video shared from the YouTube app arrives as ?v=.
+const shared = new URLSearchParams(location.search).get('v');
+if (/^[\w-]{11}$/.test(shared ?? '')) {
+  history.replaceState({}, '', 'index.html');
+  openCapture({ title: localStorage.getItem('lastSearch') ?? '', video: shared });
+  localStorage.removeItem('lastSearch');
+}
 allSongs().then((songs) => { imported = songs; renderLibrary(); },
   () => notify('Songs you add cannot be saved on this device.'));

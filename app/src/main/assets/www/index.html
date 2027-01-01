@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a2b">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src https://www.youtube-nocookie.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
 <title>Trumpet</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -14,8 +14,16 @@
   <p id="notice" role="status" hidden></p>
   <section>
     <h2>Your goal songs</h2>
-    <p class="note">These need a MIDI file of the song, which you add from your phone.</p>
+    <p class="note">Tap one to make its tutorial from a YouTube trumpet lesson.</p>
     <ul id="goals"></ul>
+  </section>
+  <section>
+    <h2>Any song from YouTube</h2>
+    <form id="find">
+      <input id="query" type="text" placeholder="Song name or YouTube link" aria-label="Song name or YouTube link" autocomplete="off">
+      <button>Find</button>
+    </form>
+    <p class="note">In YouTube, open a video, then tap Share and choose Trumpet.</p>
   </section>
   <section>
     <h2>Start here</h2>
@@ -31,6 +39,24 @@
     <button id="add" class="wide">Add a MIDI file</button>
   </section>
   <input id="file" type="file" accept=".mid,.midi,audio/midi,audio/x-midi,audio/mid" hidden>
+</main>
+
+<main id="capture" hidden>
+  <header>
+    <button id="captureBack">‹ Songs</button>
+    <h1>Make a tutorial</h1>
+  </header>
+  <label class="row">Song <input id="songName" type="text" autocomplete="off"></label>
+  <div id="video"></div>
+  <ol>
+    <li>Find where the trumpet plays the tune alone. Turn the volume up and unplug headphones.</li>
+    <li>Tap Listen, then play that part of the video.</li>
+    <li>Tap Stop when the tune ends.</li>
+  </ol>
+  <button id="listen" class="wide main">Listen</button>
+  <p id="hearing" role="status"></p>
+  <p class="note">Works best with one instrument and no band or talking. If the sound is unclear, play the video on a computer next to the phone.</p>
+  <button id="useFile" class="wide quiet">Use a MIDI file instead</button>
 </main>
 
 <main id="practice" hidden>
@@ -53,7 +79,11 @@
   <div id="settings">
     <label class="row">Speed <output id="speedOut"></output>
       <input id="speed" type="range" min="30" max="120" step="5"></label>
-    <div class="row">Repeat bars
+    <div class="row" id="fixRow">Wrong note?
+      <span><button id="fixDown">Lower</button>
+      <button id="fixUp">Higher</button>
+      <button id="fixDelete">Delete</button></span></div>
+    <div class="row"><span id="loopLabel"></span>
       <span><input id="from" type="number" min="1" inputmode="numeric" aria-label="First bar"> to
       <input id="to" type="number" min="1" inputmode="numeric" aria-label="Last bar">
       <button id="loop" aria-pressed="false">Repeat</button></span></div>

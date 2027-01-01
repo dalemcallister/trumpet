@@ -67,9 +67,10 @@ export const EXERCISES = [
     G4:1 A4:1 Bb4:1 A4:2 | G4:1 F4:1 E4:1 F4:2 | G4:1 A4:1 Bb4:1 A4:2 | G4:5`),
 ];
 
-// Still in copyright, so the app holds only the titles. The player adds their own file.
+// Still in copyright, so the app holds only the titles and a link to a
+// trumpet lesson on YouTube. The player's phone makes its own copy of the notes.
 export const GOALS = [
-  { slot: 'goal-loved', title: 'You Have Been Loved', warmup: 'long-notes' },
-  { slot: 'goal-cantaloupe', title: 'Cantaloupe Island', warmup: 'minor-groove' },
-  { slot: 'goal-take-five', title: 'Take Five', warmup: 'count-five' },
+  { slot: 'goal-loved', title: 'You Have Been Loved', warmup: 'long-notes', video: 'HgDpw4YlN4Y' },
+  { slot: 'goal-cantaloupe', title: 'Cantaloupe Island', warmup: 'minor-groove', video: 'Mfq9AsirsJE' },
+  { slot: 'goal-take-five', title: 'Take Five', warmup: 'count-five', video: 'M2FMfEiZOM4' },
 ];

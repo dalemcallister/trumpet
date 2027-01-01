@@ -3,7 +3,7 @@
 An Android app for learning songs on a B♭ trumpet. It shows each note's name, valves and air speed in time with the music, so reading sheet music isn't needed.
 
 - `app/src/main/assets/www` is the app itself: plain HTML, CSS and JavaScript with no dependencies.
-- `app/src/main/java` is a thin Android shell that shows it. The app needs no internet access.
+- `app/src/main/java` is a thin Android shell that shows it. It uses the internet only for the embedded YouTube player.
 
 ## Run
 
@@ -13,4 +13,4 @@ An Android app for learning songs on a B♭ trumpet. It shows each note's name, 
 
 ## Songs
 
-Only public-domain tunes and original exercises are built in. For other songs, add a MIDI file from the phone. Don't commit copyrighted songs here.
+Only public-domain tunes and original exercises are built in. For other songs, play a YouTube video in the app while it listens through the microphone, or add a MIDI file. Sound is analysed as it arrives and never stored, and the notes stay on the phone. Don't commit copyrighted songs here.

@@ -8,13 +8,15 @@ android {
         applicationId 'app.trumpet'
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '0.1'
+        versionCode 2
+        versionName '0.2'
     }
 
     // One fixed key lets each test build install over the last and keep the player's songs.
     def devKey = System.getenv('TRUMPET_DEV_KEYSTORE')
     if (devKey) signingConfigs.debug.storeFile = file(devKey)
+
+    buildFeatures { buildConfig true }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
