@@ -2,7 +2,7 @@
 
 import { detectPitch, loudness, toNotes } from './pitch.js';
 import { traceTune, agreement } from './melody.js';
-import { trumpetTune } from './trumpet.js';
+import { trumpetTune, covers, SPARSE } from './trumpet.js';
 
 // Fixed by the Basic Pitch model: two-second windows that overlap, whose edge frames are dropped.
 const RATE = 22050;
@@ -57,7 +57,7 @@ async function followOne(samples, rate) {
 /**
  * Notes heard in a recording, as parts to choose from with the likeliest first:
  * [{ name, notes: [[start, seconds, MIDI number]] }]. Empty if nothing was clear.
- * The first is named TRUMPET unless no trumpet was heard.
+ * The first is named TRUMPET unless little or no trumpet was heard.
  */
 export async function transcribe({ samples, rate }, onProgress) {
   const peak = samples.reduce((top, s) => Math.max(top, Math.abs(s)), 0);
@@ -94,9 +94,10 @@ export async function transcribe({ samples, rate }, onProgress) {
   // With nothing else playing, the one-instrument reading times repeated notes better.
   const alone = agreement(tune, one) > 0.75;
   if (alone && agreement(one, trumpet) > 0.5) trumpet = one;
+  const lead = { name: TRUMPET, notes: trumpet };
+  const main = { name: 'Main tune', notes: tune };
   const parts = [
-    { name: TRUMPET, notes: trumpet },
-    { name: 'Main tune', notes: tune },
+    ...(covers(trumpet, times) < SPARSE ? [main, lead] : [lead, main]),
     { name: 'One instrument alone', notes: one },
     { name: 'Higher notes', notes: traceTune(frames, onsets, times, { higher: 0.04 }) },
   ];

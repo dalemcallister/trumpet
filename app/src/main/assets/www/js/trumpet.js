@@ -1,7 +1,7 @@
 // Judges which of the sounding pitches come from a trumpet, by tone colour.
 // A small network looks at each pitch's overtones over about half a second: a trumpet's are
 // strong and held, a piano's or guitar's fade, and other wind instruments balance them differently.
-// It was trained on mixed bands built from sampled instruments; `tools/trumpet-model` has the recipe.
+// It was trained on real players and sampled bands, both clean and as a phone hears a speaker; `tools/trumpet-model` has the recipe.
 
 import { traceTune } from './melody.js';
 
@@ -14,9 +14,13 @@ const HIGH = 84;
 const OVERTONES = 10;
 const BETWEEN = 5; // points between overtones, which show how clean the tone is
 const WHEN = [-24, -8, 0, 8, 24]; // rows before and after the moment being judged
-const LENIENT = 0.4; // below 1, this favours finding quiet trumpet notes...
-const SURE = 0.4; // ...and whole notes that average less than this are then dropped
+const LENIENT = 0.25; // below 1, this favours finding quiet trumpet notes...
+const SURE = 0.25; // ...and whole notes that average less than this are then dropped
 const HEARD = 0.15; // pitches weaker than this are not worth judging
+export const SPARSE = 0.25; // a tune filling less of the recording than this has probably been missed
+const HOPELESS = -0.85; // scores, before squashing to 0-1: below this there is no trumpet...
+const CONFIDENT = 1.7; // ...and this is a typical score when one is clearly heard
+const BOOST = 3;
 
 const WINDOW = Float64Array.from({ length: SIZE }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / SIZE));
 
@@ -58,39 +62,61 @@ const PLACES = Array.from({ length: HIGH - LOW + 1 }, (_, p) => {
   });
 });
 
-function tone(spectra, t, p) {
+/** The recording's own average colour, smoothed, so a small speaker or a room can be allowed for. */
+export function colour(spectra) {
+  const sums = new Float64Array(SIZE / 2 + 2);
+  for (let i = 0; i <= SIZE / 2; i++) {
+    let sum = 0;
+    for (const s of spectra) sum += s[i];
+    sums[i + 1] = sums[i] + sum / spectra.length;
+  }
+  return Float32Array.from({ length: SIZE / 2 + 1 }, (_, i) => {
+    const reach = Math.max(4, Math.floor(i * 0.3));
+    const a = Math.max(0, i - reach);
+    const b = Math.min(SIZE / 2 + 1, i + reach + 1);
+    return (sums[b] - sums[a]) / (b - a);
+  });
+}
+
+function tone(spectrum, p) {
   return PLACES[p].map(([a, b]) => {
     if (a > SIZE / 2) return -7;
     let top = -Infinity;
-    for (let i = a; i <= b && i <= SIZE / 2; i++) top = Math.max(top, spectra[t][i]);
+    for (let i = a; i <= b && i <= SIZE / 2; i++) top = Math.max(top, spectrum[i]);
     return top;
   });
 }
 
-/** The network's inputs for one pitch at one moment. */
-export function features(spectra, frames, onsets, t, p) {
-  const loudest = Math.max(...tone(spectra, t, p).slice(0, OVERTONES));
+const within = (x, low, high) => Math.min(high, Math.max(low, x));
+
+/** The network's inputs for one pitch at one moment. `plain` is `spectra` less `colour(spectra)`. */
+export function features(spectra, plain, frames, onsets, t, p) {
+  const loudest = Math.max(...tone(spectra[t], p).slice(0, OVERTONES));
   const pitch = p + LOW - FIRST;
   const out = [];
   for (const d of WHEN) {
     const row = frames[t + d];
-    const levels = row ? tone(spectra, t + d, p) : null;
-    for (let k = 0; k < OVERTONES + BETWEEN; k++) {
-      out.push((levels ? Math.min(3, Math.max(-7, levels[k] - loudest)) : -7) / 3);
+    const count = OVERTONES + BETWEEN;
+    if (!row) {
+      out.push(...Array(count).fill(-7 / 3), 0, 0, ...Array(count).fill(-4 / 3));
+      continue;
     }
-    out.push(row ? row[pitch] : 0, row ? onsets[t + d][pitch] : 0);
+    for (const level of tone(spectra[t + d], p)) out.push(within(level - loudest, -7, 3) / 3);
+    out.push(row[pitch], onsets[t + d][pitch]);
+    for (const level of tone(plain[t + d], p)) out.push(within(level, -4, 6) / 3);
   }
   out.push((p + LOW - 68) / 12);
   return out;
 }
 
+/** Above 0 means more likely a trumpet than not. */
 function judge(layers, input) {
   let values = input;
   layers.forEach(({ weights, bias }, i) => {
     values = bias.map((b, j) => {
       let sum = b;
       for (let k = 0; k < values.length; k++) sum += values[k] * weights[k][j];
-      return i < layers.length - 1 ? Math.max(0, sum) : 1 / (1 + Math.exp(-sum));
+      return i < layers.length - 1 ? Math.max(0, sum) : sum;
     });
   });
   return values[0];
@@ -106,19 +132,31 @@ export async function trumpetTune(layers, samples, frames, onsets, times) {
     spectra.push(spectrum(samples, t * STEP - SIZE / 2));
     if (t % 100 === 99) await new Promise((r) => setTimeout(r)); // let the screen update
   }
-  const sure = frames.map(() => new Float32Array(88));
-  const shown = frames.map(() => new Float32Array(88));
-  const starts = frames.map(() => new Float32Array(88));
+  const usual = colour(spectra);
+  const plain = spectra.map((s) => s.map((v, i) => v - usual[i]));
+  const scores = frames.map(() => new Float32Array(88).fill(-Infinity));
   for (let t = 0; t < frames.length; t++) {
     for (let p = 0; p <= HIGH - LOW; p++) {
       const pitch = p + LOW - FIRST;
-      if (frames[t][pitch] <= HEARD) continue;
-      sure[t][pitch] = judge(layers, features(spectra, frames, onsets, t, p));
-      shown[t][pitch] = sure[t][pitch] ** LENIENT;
-      starts[t][pitch] = onsets[t][pitch] * shown[t][pitch];
+      if (frames[t][pitch] > HEARD) scores[t][pitch] = judge(layers, features(spectra, plain, frames, onsets, t, p));
     }
-    if (t % 200 === 199) await new Promise((r) => setTimeout(r));
+    if (t % 50 === 49) await new Promise((r) => setTimeout(r));
   }
+  const notes = choose(scores, onsets, times, 0);
+  if (covers(notes, times) >= SPARSE) return notes;
+  // A player or a speaker unlike the ones it learned from scores low throughout, so judge the
+  // pitches against the best of this recording instead.
+  const best = scores.map((row) => Math.max(...row)).sort((a, b) => b - a)[Math.floor(scores.length * 0.2)];
+  return best < HOPELESS ? notes : choose(scores, onsets, times, Math.min(BOOST, Math.max(0, CONFIDENT - best)));
+}
+
+/** How much of the recording the notes fill, from 0 to 1. */
+export const covers = (notes, times) => notes.reduce((sum, [, length]) => sum + length, 0) / (times.at(-1) || 1);
+
+function choose(scores, onsets, times, boost) {
+  const sure = scores.map((row) => row.map((v) => 1 / (1 + Math.exp(-v - boost))));
+  const shown = sure.map((row) => row.map((v) => v ** LENIENT));
+  const starts = shown.map((row, t) => row.map((v, p) => v * onsets[t][p]));
   return traceTune(shown, starts, times).filter(([start, length, pitch]) => {
     const rows = sure.filter((_, t) => times[t] >= start && times[t] < start + length);
     return rows.reduce((sum, row) => sum + row[pitch - FIRST], 0) / rows.length > SURE;

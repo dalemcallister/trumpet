@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { spectrum, features, trumpetTune } from '../app/src/main/assets/www/js/trumpet.js';
+import { spectrum, colour, features, trumpetTune } from '../app/src/main/assets/www/js/trumpet.js';
 
 const layers = JSON.parse(readFileSync(new URL('../app/src/main/assets/www/js/trumpet-model.json', import.meta.url)));
 const RATE = 22050;
@@ -17,6 +17,11 @@ function hold(overtones, fade) {
   return [samples, make(() => 0.8), make((t) => (t < 2 ? 0.9 : 0)), Array.from({ length: rows }, (_, t) => (t * 256) / RATE)];
 }
 
+const colourless = (spectra) => {
+  const usual = colour(spectra);
+  return spectra.map((s) => s.map((v, i) => v - usual[i]));
+};
+
 test('spectrum peaks at the pitch being played', () => {
   const [samples] = hold([1], 0);
   const s = spectrum(samples, 4000);
@@ -26,7 +31,7 @@ test('spectrum peaks at the pitch being played', () => {
 test('the network takes exactly the features it is given', () => {
   const [samples, frames, onsets] = hold([1], 0);
   const spectra = frames.map((_, t) => spectrum(samples, t * 256 - 1024));
-  assert.equal(features(spectra, frames, onsets, 50, 17).length, layers[0].weights.length);
+  assert.equal(features(spectra, colourless(spectra), frames, onsets, 50, 17).length, layers[0].weights.length);
 });
 
 test('a dull sound that dies away is not taken for a trumpet', async () => {
