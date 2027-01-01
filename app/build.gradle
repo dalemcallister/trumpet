@@ -12,6 +12,10 @@ android {
         versionName '0.1'
     }
 
+    // One fixed key lets each test build install over the last and keep the player's songs.
+    def devKey = System.getenv('TRUMPET_DEV_KEYSTORE')
+    if (devKey) signingConfigs.debug.storeFile = file(devKey)
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
